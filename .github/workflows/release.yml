@@ -1,4 +1,4 @@
-name: Legacy ARMv7 Debug Build
+name: Legacy ARMv7 Release Build
 
 on:
   push:
@@ -13,7 +13,7 @@ on:
 
 jobs:
   build:
-    name: Build Legacy ARMv7
+    name: Build Legacy ARMv7 Release
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -55,24 +55,42 @@ jobs:
           path: ~/.gradle
           key: gradle-${{ hashFiles('**/*.gradle.kts') }}
 
-      - name: Gradle Build (Legacy Debug)
+      - name: Generate Temp Keystore & Build Release
         run: |
-          echo "sdk.dir=${ANDROID_HOME}" > local.properties
+          rm -f release.keystore
+          keytool -genkeypair -noprompt \
+            -keystore release.keystore \
+            -alias exclave \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -storepass 123456 \
+            -keypass 123456 \
+            -dname "CN=Exclave, OU=Build, O=Exclave, L=Unknown, ST=Unknown, C=US"
+
+          cat <<EOF > local.properties
+          sdk.dir=${ANDROID_HOME}
+          KEYSTORE_PASS=123456
+          ALIAS_NAME=exclave
+          ALIAS_PASS=123456
+          EOF
+
           ./gradlew :app:downloadAssets
-          ./gradlew :app:assembleLegacyDebug
+          ./gradlew :app:assembleLegacyRelease
 
       - name: Collect ARMv7 APK
         run: |
+          ls -lh app/build/outputs/apk/legacy/release/
           mkdir -p out_apk
-          if ls app/build/outputs/apk/legacy/debug/*armeabi-v7a*.apk 1> /dev/null 2>&1; then
-            cp app/build/outputs/apk/legacy/debug/*armeabi-v7a*.apk out_apk/
+          if ls app/build/outputs/apk/legacy/release/*armeabi-v7a*.apk 1> /dev/null 2>&1; then
+            cp app/build/outputs/apk/legacy/release/*armeabi-v7a*.apk out_apk/
           else
-            cp app/build/outputs/apk/legacy/debug/*.apk out_apk/
+            cp app/build/outputs/apk/legacy/release/*.apk out_apk/
           fi
           ls -lh out_apk/
 
       - name: Upload APK
         uses: actions/upload-artifact@v7
         with:
-          name: Exclave-legacy-armeabi-v7a-debug
+          name: Exclave-legacy-armeabi-v7a-release
           path: out_apk
